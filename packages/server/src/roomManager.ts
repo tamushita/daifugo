@@ -5,7 +5,7 @@ import {
   playCards,
   passPlay,
   selectCards,
-  disconnectPlayer,
+  removePlayerFromGame,
 } from './gameEngine';
 
 interface Room {
@@ -31,6 +31,8 @@ export class RoomManager {
     };
   }
 
+  // ─── ルーム作成 ──────────────────────────────────────────────────────────
+
   createRoom(
     playerId: string,
     playerName: string
@@ -50,6 +52,8 @@ export class RoomManager {
     return { room: this.toRoomState(room) };
   }
 
+  // ─── ルーム参加 ──────────────────────────────────────────────────────────
+
   joinRoom(
     roomId: string,
     playerId: string,
@@ -66,6 +70,8 @@ export class RoomManager {
     return { room: this.toRoomState(room) };
   }
 
+  // ─── ルール更新 ──────────────────────────────────────────────────────────
+
   updateRules(
     playerId: string,
     rules: Partial<Omit<RuleConfig, 'revolution' | 'suitLock' | 'joker'>>
@@ -77,6 +83,8 @@ export class RoomManager {
     room.rules = { ...room.rules, ...rules };
     return { room: this.toRoomState(room) };
   }
+
+  // ─── ゲーム開始 ──────────────────────────────────────────────────────────
 
   startGame(playerId: string): {
     gameState?: GameState;
@@ -96,14 +104,12 @@ export class RoomManager {
     return { gameState: room.gameState, roomId, room: this.toRoomState(room) };
   }
 
+  // ─── カードを出す ─────────────────────────────────────────────────────────
+
   playCards(
     playerId: string,
     cardIds: string[]
-  ): {
-    state?: GameState;
-    roomId?: string;
-    error?: string;
-  } {
+  ): { state?: GameState; roomId?: string; error?: string } {
     const roomId = this.playerRooms.get(playerId);
     if (!roomId) return { error: 'ルームに参加していません' };
     const room = this.rooms.get(roomId)!;
@@ -116,11 +122,9 @@ export class RoomManager {
     return { state, roomId };
   }
 
-  passPlay(playerId: string): {
-    state?: GameState;
-    roomId?: string;
-    error?: string;
-  } {
+  // ─── パス ─────────────────────────────────────────────────────────────────
+
+  passPlay(playerId: string): { state?: GameState; roomId?: string; error?: string } {
     const roomId = this.playerRooms.get(playerId);
     if (!roomId) return { error: 'ルームに参加していません' };
     const room = this.rooms.get(roomId)!;
@@ -132,15 +136,13 @@ export class RoomManager {
     return { state, roomId };
   }
 
+  // ─── カード選択（7渡し・10捨て）─────────────────────────────────────────
+
   selectCards(
     playerId: string,
     cardIds: string[],
     action: 'pass' | 'discard'
-  ): {
-    state?: GameState;
-    roomId?: string;
-    error?: string;
-  } {
+  ): { state?: GameState; roomId?: string; error?: string } {
     const roomId = this.playerRooms.get(playerId);
     if (!roomId) return { error: 'ルームに参加していません' };
     const room = this.rooms.get(roomId)!;
@@ -153,10 +155,21 @@ export class RoomManager {
     return { state, roomId };
   }
 
-  handleDisconnect(playerId: string): {
+  // ─── 退出（明示的退出 & disconnect 共通処理）──────────────────────────────
+
+  /**
+   * プレイヤーをルームから完全に削除する。
+   * - ロビー中: プレイヤーリストから除外し、必要であればホスト移譲
+   * - ゲーム中: ゲームエンジンで退出処理し、残り1人以下ならロビーへ戻す
+   * @returns leaverName 退出者名（通知用）
+   * @returns gameEnded  ゲームを中断してロビーに戻すべき場合 true
+   */
+  leaveRoom(playerId: string): {
     roomId?: string;
-    state?: GameState;
     room?: RoomState;
+    state?: GameState;
+    leaverName?: string;
+    gameEnded?: boolean;
   } {
     const roomId = this.playerRooms.get(playerId);
     if (!roomId) return {};
@@ -165,28 +178,61 @@ export class RoomManager {
     const room = this.rooms.get(roomId);
     if (!room) return {};
 
-    room.players = room.players.map((p) =>
-      p.id !== playerId ? p : { ...p, isConnected: false }
-    );
+    const leaver = room.players.find((p) => p.id === playerId);
+    const leaverName = leaver?.name ?? '不明';
 
-    if (room.gameState) {
-      room.gameState = disconnectPlayer(room.gameState, playerId);
-      return { roomId, state: room.gameState, room: this.toRoomState(room) };
-    }
+    // ── ゲーム中の退出 ──
+    if (room.phase === 'playing' && room.gameState) {
+      const { state: newGameState, activeCount } = removePlayerFromGame(
+        room.gameState,
+        playerId
+      );
+      room.gameState = newGameState;
 
-    // ロビー中に切断: ホストが抜けたら次の人に委譲
-    if (room.hostId === playerId) {
-      const next = room.players.find((p) => p.isConnected && p.id !== playerId);
-      if (next) {
-        room.hostId = next.id;
-      } else {
-        this.rooms.delete(roomId);
-        return { roomId };
+      // 退出者をプレイヤーリストから除く
+      room.players = room.players.filter((p) => p.id !== playerId);
+
+      if (activeCount <= 1) {
+        // 残り1人以下 → ゲーム終了・ロビーへ戻す
+        room.phase = 'waiting';
+        delete room.gameState;
+        // ホストが抜けていたら移譲
+        if (room.hostId === playerId && room.players.length > 0) {
+          room.hostId = room.players[0].id;
+        }
+        if (room.players.length === 0) {
+          this.rooms.delete(roomId);
+          return { roomId, leaverName, gameEnded: true };
+        }
+        return { roomId, room: this.toRoomState(room), leaverName, gameEnded: true };
       }
+
+      // 残り2人以上 → ゲーム継続
+      return { roomId, room: this.toRoomState(room), state: newGameState, leaverName, gameEnded: false };
     }
 
-    return { roomId, room: this.toRoomState(room) };
+    // ── ロビー中の退出 ──
+    room.players = room.players.filter((p) => p.id !== playerId);
+
+    if (room.players.length === 0) {
+      this.rooms.delete(roomId);
+      return { roomId, leaverName };
+    }
+
+    if (room.hostId === playerId) {
+      room.hostId = room.players[0].id;
+    }
+
+    return { roomId, room: this.toRoomState(room), leaverName };
   }
+
+  // ─── 切断ハンドラ（leaveRoom に委譲）────────────────────────────────────
+
+  handleDisconnect(playerId: string) {
+    return this.leaveRoom(playerId);
+  }
+
+  // ─── ユーティリティ ───────────────────────────────────────────────────────
 
   getRoomIdByPlayer(playerId: string): string | undefined {
     return this.playerRooms.get(playerId);

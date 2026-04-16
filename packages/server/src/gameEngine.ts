@@ -287,7 +287,6 @@ export function disconnectPlayer(state: GameState, playerId: string): GameState 
   if (state.pendingAction?.playerId === playerId) {
     const player = state.players.find((p) => p.id === playerId);
     if (player?.hand) {
-      // ランダムに選択してフォールバック
       const count = Math.min(state.pendingAction.count, player.hand.length);
       const randomCards = shuffle([...player.hand]).slice(0, count).map((c) => c.id);
       const result = selectCards(
@@ -305,6 +304,43 @@ export function disconnectPlayer(state: GameState, playerId: string): GameState 
       p.id !== playerId ? p : { ...p, isConnected: false }
     ),
   };
+}
+
+/**
+ * ゲーム中にプレイヤーが退出した場合の処理。
+ * 手札を空にしてアクティブローテーションから除外し、
+ * 残りアクティブプレイヤー数を返す。
+ */
+export function removePlayerFromGame(
+  state: GameState,
+  playerId: string
+): { state: GameState; activeCount: number } {
+  // pendingAction が退出プレイヤーのものならクリア
+  let s: GameState = state.pendingAction?.playerId === playerId
+    ? { ...state, pendingAction: null }
+    : { ...state };
+
+  // 手札を空にする（getActivePlayers のフィルタから外れる）
+  s = {
+    ...s,
+    players: s.players.map((p) =>
+      p.id !== playerId ? p : { ...p, hand: [], handCount: 0, isConnected: false }
+    ),
+  };
+
+  // このプレイヤーが最後に出した場合は場を流す
+  if (s.lastPlayerId === playerId) {
+    s = { ...s, field: [], currentSuit: null, lastPlayerId: null, passCount: 0 };
+  }
+
+  // このプレイヤーのターンだった場合は次へ
+  if (s.currentTurn === playerId) {
+    const active = getActivePlayers(s);
+    s = { ...s, currentTurn: active.length > 0 ? active[0].id : playerId };
+  }
+
+  const activeCount = getActivePlayers(s).length;
+  return { state: s, activeCount };
 }
 
 export function sanitizeGameState(state: GameState, forPlayerId: string): GameState {

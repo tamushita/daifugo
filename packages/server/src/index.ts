@@ -9,7 +9,6 @@ import { sanitizeGameState } from './gameEngine';
 import { RoomManager } from './roomManager';
 
 const app = express();
-// 開発時のみCORSを全開放（本番はフロントをExpressが配信するので不要）
 if (process.env.NODE_ENV !== 'production') {
   app.use(cors());
 }
@@ -17,13 +16,13 @@ app.use(express.json());
 
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST'],
-  },
+  cors: { origin: '*', methods: ['GET', 'POST'] },
 });
 
 const roomManager = new RoomManager();
+
+// プレイヤーID → 名前のキャッシュ（切断時の通知に使用）
+const playerNames = new Map<string, string>();
 
 function broadcastGame(gameState: GameState) {
   gameState.players.forEach((player) => {
@@ -32,20 +31,47 @@ function broadcastGame(gameState: GameState) {
   });
 }
 
+/**
+ * 退出処理の共通ロジック（明示的退出 & disconnect 共用）
+ */
+function handleLeave(socketId: string) {
+  const result = roomManager.leaveRoom(socketId);
+  if (!result.roomId) return;
+
+  const { roomId, room, state, leaverName, gameEnded } = result;
+
+  if (gameEnded) {
+    // ゲーム中断 → 残りプレイヤーをロビーへ戻す
+    io.to(roomId).emit('player_left', { name: leaverName });
+    io.to(roomId).emit('returned_to_lobby', { room });
+    if (room) io.to(roomId).emit('room_updated', { room });
+  } else if (state) {
+    // ゲーム継続 → 退出通知 + 新しいゲーム状態
+    io.to(roomId).emit('player_left', { name: leaverName });
+    broadcastGame(state);
+    if (room) io.to(roomId).emit('room_updated', { room });
+  } else if (room) {
+    // ロビー中の退出
+    io.to(roomId).emit('room_updated', { room });
+  }
+}
+
 io.on('connection', (socket) => {
   const pid = socket.id;
   console.log(`[+] ${pid}`);
 
-  // ─── create_room ──────────────────────────────────────────────────────────
+  // ─── create_room ─────────────────────────────────────────────────────────
   socket.on('create_room', ({ playerName }: { playerName: string }) => {
+    playerNames.set(pid, playerName);
     const { room, error } = roomManager.createRoom(pid, playerName);
     if (error) return socket.emit('error', { message: error });
     socket.join(room!.id);
     socket.emit('room_joined', { room, playerId: pid });
   });
 
-  // ─── join_room ────────────────────────────────────────────────────────────
+  // ─── join_room ───────────────────────────────────────────────────────────
   socket.on('join_room', ({ roomId, playerName }: { roomId: string; playerName: string }) => {
+    playerNames.set(pid, playerName);
     const { room, error } = roomManager.joinRoom(roomId, pid, playerName);
     if (error) return socket.emit('error', { message: error });
     socket.join(roomId);
@@ -53,14 +79,14 @@ io.on('connection', (socket) => {
     socket.emit('room_joined', { room, playerId: pid });
   });
 
-  // ─── update_rules ─────────────────────────────────────────────────────────
+  // ─── update_rules ────────────────────────────────────────────────────────
   socket.on('update_rules', (rules: Record<string, boolean>) => {
     const { room, error } = roomManager.updateRules(pid, rules);
     if (error) return socket.emit('error', { message: error });
     io.to(room!.id).emit('room_updated', { room });
   });
 
-  // ─── start_game ───────────────────────────────────────────────────────────
+  // ─── start_game ──────────────────────────────────────────────────────────
   socket.on('start_game', () => {
     const { gameState, roomId, room, error } = roomManager.startGame(pid);
     if (error) return socket.emit('error', { message: error });
@@ -69,12 +95,11 @@ io.on('connection', (socket) => {
     io.to(roomId!).emit('game_started');
   });
 
-  // ─── play_cards ───────────────────────────────────────────────────────────
+  // ─── play_cards ──────────────────────────────────────────────────────────
   socket.on('play_cards', ({ cardIds }: { cardIds: string[] }) => {
     const { state, roomId, error } = roomManager.playCards(pid, cardIds);
     if (error) return socket.emit('error', { message: error });
     broadcastGame(state!);
-
     if (state!.pendingAction) {
       const pa = state!.pendingAction;
       io.to(pa.playerId).emit('request_select', {
@@ -82,20 +107,19 @@ io.on('connection', (socket) => {
         count: pa.count,
       });
     }
-
     if (state!.phase === 'finished') {
       io.to(roomId!).emit('game_over', { rankings: state!.rankings });
     }
   });
 
-  // ─── pass ─────────────────────────────────────────────────────────────────
+  // ─── pass ────────────────────────────────────────────────────────────────
   socket.on('pass', () => {
     const { state, error } = roomManager.passPlay(pid);
     if (error) return socket.emit('error', { message: error });
     broadcastGame(state!);
   });
 
-  // ─── select_cards ─────────────────────────────────────────────────────────
+  // ─── select_cards ────────────────────────────────────────────────────────
   socket.on(
     'select_cards',
     ({ cardIds, action }: { cardIds: string[]; action: 'pass' | 'discard' }) => {
@@ -108,23 +132,24 @@ io.on('connection', (socket) => {
     }
   );
 
-  // ─── disconnect ───────────────────────────────────────────────────────────
+  // ─── leave_room（明示的退出）──────────────────────────────────────────────
+  socket.on('leave_room', () => {
+    handleLeave(pid);
+    playerNames.delete(pid);
+  });
+
+  // ─── disconnect（ブラウザを閉じた・接続切断）─────────────────────────────
   socket.on('disconnect', () => {
     console.log(`[-] ${pid}`);
-    const { roomId, state, room } = roomManager.handleDisconnect(pid);
-    if (!roomId) return;
-    if (state) broadcastGame(state);
-    if (room) io.to(roomId).emit('room_updated', { room });
+    handleLeave(pid);
+    playerNames.delete(pid);
   });
 });
 
-// ─── 静的ファイル配信（本番: packages/client/dist が存在する場合）──────────
-// tsc でコンパイル後、__dirname = packages/server/dist/server/src/
-// 4階層上 = packages/ なので ../../../../client/dist = packages/client/dist
+// ─── 静的ファイル配信（本番ビルド時のみ）──────────────────────────────────
 const clientDist = path.join(__dirname, '../../../../client/dist');
 if (existsSync(clientDist)) {
   app.use(express.static(clientDist));
-  // SPA フォールバック（ルートハンドラは Socket.io 処理後に配置）
   app.get('*', (_req, res) => {
     res.sendFile(path.join(clientDist, 'index.html'));
   });

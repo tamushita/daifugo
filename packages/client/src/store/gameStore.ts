@@ -23,7 +23,7 @@ interface GameStore {
   setPlayerId: (id: string) => void;
   setPlayerName: (name: string) => void;
   setRoomState: (r: RoomState) => void;
-  setGameState: (g: GameState) => void;
+  setGameState: (g: GameState | null) => void;
   toggleCard: (card: Card) => void;
   clearSelectedCards: () => void;
   setSelectRequest: (r: SelectRequest | null) => void;

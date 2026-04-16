@@ -2,26 +2,39 @@ import { useGameStore } from '../store/gameStore';
 import { socket } from '../socket/socketClient';
 import RuleSettings from './RuleSettings';
 
-export default function RoomLobby() {
+interface Props {
+  onLeave: () => void;
+}
+
+export default function RoomLobby({ onLeave }: Props) {
   const { roomState, playerId, error } = useGameStore();
   if (!roomState) return null;
 
   const isHost = roomState.hostId === playerId;
 
-  const handleStart = () => {
-    socket.emit('start_game');
-  };
+  const handleStart = () => socket.emit('start_game');
 
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(roomState.id);
+  const handleCopyId = () => navigator.clipboard.writeText(roomState.id);
+
+  const handleLeave = () => {
+    if (window.confirm('ルームから退出しますか？')) {
+      onLeave();
+    }
   };
 
   return (
     <div className="min-h-svh flex items-center justify-center p-4">
       <div className="w-full max-w-md space-y-4">
+
         {/* ヘッダー */}
-        <div className="text-center">
+        <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-yellow-400">ゲームロビー</h1>
+          <button
+            onClick={handleLeave}
+            className="text-sm text-white/50 hover:text-red-400 transition-colors px-3 py-1.5 rounded-lg hover:bg-white/10"
+          >
+            退出する
+          </button>
         </div>
 
         {error && (
@@ -57,9 +70,7 @@ export default function RoomLobby() {
                 key={p.id}
                 className="flex items-center gap-3 bg-white/5 rounded-lg px-3 py-2"
               >
-                <span
-                  className={`w-2 h-2 rounded-full ${p.isConnected ? 'bg-green-400' : 'bg-gray-500'}`}
-                />
+                <span className={`w-2 h-2 rounded-full ${p.isConnected ? 'bg-green-400' : 'bg-gray-500'}`} />
                 <span className="text-white font-medium flex-1">{p.name}</span>
                 {p.id === roomState.hostId && (
                   <span className="text-xs text-yellow-400 bg-yellow-400/10 rounded px-2 py-0.5">
@@ -87,7 +98,7 @@ export default function RoomLobby() {
         <RuleSettings rules={roomState.rules} isHost={isHost} />
 
         {/* 開始ボタン */}
-        {isHost && (
+        {isHost ? (
           <button
             className="btn-primary w-full py-4 text-lg"
             onClick={handleStart}
@@ -95,9 +106,10 @@ export default function RoomLobby() {
           >
             {roomState.players.length < 2 ? 'あと1人必要です' : 'ゲーム開始！'}
           </button>
-        )}
-        {!isHost && (
-          <p className="text-center text-white/40 text-sm py-2">ホストがゲームを開始するのを待っています…</p>
+        ) : (
+          <p className="text-center text-white/40 text-sm py-2">
+            ホストがゲームを開始するのを待っています…
+          </p>
         )}
       </div>
     </div>

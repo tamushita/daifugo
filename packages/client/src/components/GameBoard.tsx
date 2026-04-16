@@ -4,7 +4,11 @@ import DiscardPile from './DiscardPile';
 import HandCards from './HandCards';
 import CardSelectModal from './CardSelectModal';
 
-export default function GameBoard() {
+interface Props {
+  onLeave: () => void;
+}
+
+export default function GameBoard({ onLeave }: Props) {
   const { gameState, playerId, error, notification, selectRequest } = useGameStore();
   if (!gameState) return null;
 
@@ -13,13 +17,30 @@ export default function GameBoard() {
   const isMyTurn = gameState.currentTurn === playerId;
   const hasPendingForMe = gameState.pendingAction?.playerId === playerId;
 
-  // 相手プレイヤーの配置: 最大3人を top/left/right に割り当て
-  const top = others[0];
-  const left = others[1];
+  const top   = others[0];
+  const left  = others[1];
   const right = others[2];
+
+  const handleLeave = () => {
+    if (window.confirm('ゲームから退出しますか？\n退出すると残りのプレイヤーに通知されます。')) {
+      onLeave();
+    }
+  };
 
   return (
     <div className="min-h-svh flex flex-col bg-felt select-none">
+
+      {/* ───── 上部バー ───── */}
+      <div className="flex items-center justify-between px-3 pt-2">
+        <span className="text-white/30 text-xs">大富豪</span>
+        <button
+          onClick={handleLeave}
+          className="text-xs text-white/40 hover:text-red-400 transition-colors px-3 py-1.5 rounded-lg hover:bg-white/10"
+        >
+          退出する
+        </button>
+      </div>
+
       {/* ───── 通知バー ───── */}
       {(error || notification) && (
         <div
@@ -46,7 +67,6 @@ export default function GameBoard() {
 
         {/* 中段: 左・フィールド・右 */}
         <div className="flex items-center justify-between flex-1 gap-2">
-          {/* 左 */}
           <div className="flex-shrink-0">
             {left && (
               <PlayerInfo
@@ -57,7 +77,6 @@ export default function GameBoard() {
             )}
           </div>
 
-          {/* フィールド */}
           <div className="flex-1 flex items-center justify-center">
             <div className="text-center">
               <DiscardPile
@@ -66,7 +85,6 @@ export default function GameBoard() {
                 isJackBack={gameState.isJackBack}
                 currentSuit={gameState.currentSuit}
               />
-              {/* ターン表示 */}
               <div className="mt-3">
                 {isMyTurn && !hasPendingForMe && (
                   <span className="text-yellow-400 font-bold text-sm animate-pulse">
@@ -82,7 +100,6 @@ export default function GameBoard() {
             </div>
           </div>
 
-          {/* 右 */}
           <div className="flex-shrink-0">
             {right && (
               <PlayerInfo
@@ -99,12 +116,8 @@ export default function GameBoard() {
           {me && (
             <>
               <div className="flex items-center gap-2">
-                <span className="text-white/60 text-sm">
-                  {me.name}（あなた）
-                </span>
-                <span className="text-white/40 text-xs">
-                  {me.hand?.length ?? 0}枚
-                </span>
+                <span className="text-white/60 text-sm">{me.name}（あなた）</span>
+                <span className="text-white/40 text-xs">{me.hand?.length ?? 0}枚</span>
               </div>
               <HandCards
                 hand={me.hand ?? []}
