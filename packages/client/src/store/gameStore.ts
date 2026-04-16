@@ -1,0 +1,75 @@
+import { create } from 'zustand';
+import { Card, GameState, RoomState } from '@shared/types';
+
+type AppPhase = 'entry' | 'lobby' | 'game' | 'finished';
+
+interface SelectRequest {
+  action: 'pass' | 'discard';
+  count: number;
+}
+
+interface GameStore {
+  phase: AppPhase;
+  playerId: string | null;
+  playerName: string;
+  roomState: RoomState | null;
+  gameState: GameState | null;
+  selectedCards: Card[];
+  selectRequest: SelectRequest | null;
+  error: string | null;
+  notification: string | null;
+
+  setPhase: (p: AppPhase) => void;
+  setPlayerId: (id: string) => void;
+  setPlayerName: (name: string) => void;
+  setRoomState: (r: RoomState) => void;
+  setGameState: (g: GameState) => void;
+  toggleCard: (card: Card) => void;
+  clearSelectedCards: () => void;
+  setSelectRequest: (r: SelectRequest | null) => void;
+  setError: (msg: string | null) => void;
+  setNotification: (msg: string | null) => void;
+  reset: () => void;
+}
+
+export const useGameStore = create<GameStore>((set) => ({
+  phase: 'entry',
+  playerId: null,
+  playerName: '',
+  roomState: null,
+  gameState: null,
+  selectedCards: [],
+  selectRequest: null,
+  error: null,
+  notification: null,
+
+  setPhase: (phase) => set({ phase }),
+  setPlayerId: (playerId) => set({ playerId }),
+  setPlayerName: (playerName) => set({ playerName }),
+  setRoomState: (roomState) => set({ roomState }),
+  setGameState: (gameState) => set({ gameState }),
+  toggleCard: (card) =>
+    set((s) => {
+      const exists = s.selectedCards.some((c) => c.id === card.id);
+      return {
+        selectedCards: exists
+          ? s.selectedCards.filter((c) => c.id !== card.id)
+          : [...s.selectedCards, card],
+      };
+    }),
+  clearSelectedCards: () => set({ selectedCards: [] }),
+  setSelectRequest: (selectRequest) => set({ selectRequest }),
+  setError: (error) => set({ error }),
+  setNotification: (notification) => set({ notification }),
+  reset: () =>
+    set({
+      phase: 'entry',
+      playerId: null,
+      roomState: null,
+      gameState: null,
+      selectedCards: [],
+      selectRequest: null,
+      error: null,
+      notification: null,
+    }),
+}));

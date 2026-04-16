@@ -1,0 +1,11 @@
+{
+  "name": "daifugo",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "dev:server": "npm run dev --workspace=packages/server",
+    "dev:client": "npm run dev --workspace=packages/client",
+    "build": "npm run build --workspace=packages/client && npm run build --workspace=packages/server",
+    "start": "NODE_ENV=production node packages/server/dist/server/src/index.js"
+  }
+}
