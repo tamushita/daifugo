@@ -114,6 +114,18 @@ export function playCards(
 
   // 手札から除去
   const newHand = player.hand.filter((c) => !idSet.has(c.id));
+
+  // ── スート縛り判定 ──────────────────────────────────────────────────────
+  // 縛りは「場が空でない状態」で「出したカードのスートが場のスートと一致」した場合にのみ発動。
+  // 空の場への先行出しでは縛りを発生させない。（バグ1・バグ3対応）
+  let newSuitLock: string | null = null;
+  if (state.field.length > 0) {
+    const playedSuit = computeSuitLock(cards);
+    const fieldSuit  = computeSuitLock(state.field);
+    // 両方同スートで一致している場合のみ縛り
+    newSuitLock = (playedSuit !== null && playedSuit === fieldSuit) ? playedSuit : null;
+  }
+
   let newState: GameState = {
     ...state,
     players: state.players.map((p) =>
@@ -122,7 +134,7 @@ export function playCards(
     field: cards,
     lastPlayerId: playerId,
     passCount: 0,
-    currentSuit: computeSuitLock(cards),
+    currentSuit: newSuitLock,
   };
 
   const effects = applyRuleEffects(cards, state);
@@ -131,7 +143,7 @@ export function playCards(
   if (effects.revolutionTriggered) {
     newState.isRevolution = !newState.isRevolution;
   }
-  // Jバック
+  // Jバック（トグル）
   if (effects.toggleJackBack) {
     newState.isJackBack = !newState.isJackBack;
   }
@@ -142,10 +154,11 @@ export function playCards(
     if (newState.phase === 'finished') return { state: newState };
   }
 
-  // 場流し
+  // 場流し（8切り・革命・9-9車）
   if (effects.clearField) {
     newState.field = [];
     newState.currentSuit = null;
+    newState.isJackBack = false;   // 場が流れたら Jバックをリセット（バグ4対応）
     newState.lastPlayerId = null;
     newState.passCount = 0;
     // 上がっていなければ同プレイヤーが先攻
@@ -194,6 +207,7 @@ export function passPlay(
   if (newPassCount >= active.length - 1) {
     newState.field = [];
     newState.currentSuit = null;
+    newState.isJackBack = false;   // 場が流れたら Jバックをリセット（バグ4対応）
     newState.passCount = 0;
     // 最後に出したプレイヤーが先攻（もし上がっていなければ）
     const lastStillActive = active.some((p) => p.id === state.lastPlayerId);

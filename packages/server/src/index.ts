@@ -132,6 +132,17 @@ io.on('connection', (socket) => {
     }
   );
 
+  // ─── play_again（ゲーム終了後に同じルームで再スタート）─────────────────
+  socket.on('play_again', () => {
+    const roomId = roomManager.getRoomIdByPlayer(pid);
+    if (!roomId) return socket.emit('error', { message: 'ルームに参加していません' });
+    const { room, error } = roomManager.resetGame(pid);
+    if (error) return socket.emit('error', { message: error });
+    // 全員をロビーに戻す
+    io.to(roomId).emit('returned_to_lobby', { room });
+    io.to(roomId).emit('room_updated', { room });
+  });
+
   // ─── leave_room（明示的退出）──────────────────────────────────────────────
   socket.on('leave_room', () => {
     handleLeave(pid);

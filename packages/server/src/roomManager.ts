@@ -226,6 +226,18 @@ export class RoomManager {
     return { roomId, room: this.toRoomState(room), leaverName };
   }
 
+  // ─── もう一度プレイ（同じルームでゲームをリセット）──────────────────────
+
+  resetGame(playerId: string): { room?: RoomState; error?: string } {
+    const roomId = this.playerRooms.get(playerId);
+    if (!roomId) return { error: 'ルームに参加していません' };
+    const room = this.rooms.get(roomId)!;
+    if (room.phase !== 'finished') return { error: 'ゲームがまだ終了していません' };
+    room.phase = 'waiting';
+    delete room.gameState;
+    return { room: this.toRoomState(room) };
+  }
+
   // ─── 切断ハンドラ（leaveRoom に委譲）────────────────────────────────────
 
   handleDisconnect(playerId: string) {

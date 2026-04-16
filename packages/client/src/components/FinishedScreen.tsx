@@ -11,13 +11,17 @@ const RANK_COLORS = [
 ];
 
 export default function FinishedScreen() {
-  const { gameState, playerId, reset } = useGameStore();
+  const { gameState, playerId } = useGameStore();
   const rankings = gameState?.rankings ?? [];
 
+  // サーバーにリセットを依頼 → 全員に returned_to_lobby が届きロビーへ戻る
   const handlePlayAgain = () => {
-    reset();
-    socket.disconnect();
-    socket.connect();
+    socket.emit('play_again');
+  };
+
+  // ルームを完全に抜けてトップへ戻る
+  const handleExit = () => {
+    socket.emit('leave_room');
   };
 
   return (
@@ -52,9 +56,14 @@ export default function FinishedScreen() {
           })}
         </div>
 
-        <button className="btn-primary w-full py-3 text-base" onClick={handlePlayAgain}>
-          もう一度プレイ
-        </button>
+        <div className="space-y-3">
+          <button className="btn-primary w-full py-3 text-base" onClick={handlePlayAgain}>
+            もう一度プレイ
+          </button>
+          <button className="btn-secondary w-full py-2.5 text-sm" onClick={handleExit}>
+            退出してトップへ
+          </button>
+        </div>
       </div>
     </div>
   );
