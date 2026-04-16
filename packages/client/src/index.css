@@ -7,32 +7,124 @@ body {
   background-color: #1a5c2a;
   color: white;
   font-family: system-ui, sans-serif;
-  min-height: 100svh;
+  min-height: 100vh;
 }
 
 @layer components {
+  /* カード本体 — サイズはインラインスタイルで管理 */
   .card {
-    @apply relative select-none cursor-pointer rounded-lg bg-white shadow-md border border-gray-200 font-card transition-all duration-150;
+    position: relative;
+    display: inline-flex;
+    background-color: white;
+    border-radius: 0.5rem;
+    border: 1px solid #e5e7eb;
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    font-family: Georgia, 'Times New Roman', serif;
+    transition: transform 0.15s, box-shadow 0.15s;
+    cursor: pointer;
+    user-select: none;
+    box-sizing: border-box;
   }
-  .card-red {
-    @apply text-red-600;
-  }
-  .card-black {
-    @apply text-gray-900;
-  }
+
   .card-selected {
-    @apply -translate-y-4 ring-4 ring-yellow-400 shadow-yellow-400/50 shadow-lg;
+    transform: translateY(-1rem);
+    box-shadow: 0 0 0 4px #facc15, 0 10px 15px -3px rgb(250 204 21 / 0.4);
   }
+
+  .card-hoverable:hover {
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.2);
+    transform: translateY(-0.25rem);
+  }
+
+  .card-selected.card-hoverable:hover {
+    transform: translateY(-1rem);
+  }
+
+  .card-joker {
+    background: linear-gradient(to bottom right, #faf5ff, #fdf2f8);
+  }
+
+  .card-disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* ボタン — @apply のネストを避けてプロパティを直接展開 */
   .btn {
-    @apply px-5 py-2.5 rounded-xl font-bold text-sm transition-all duration-150 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.625rem 1.25rem;
+    border-radius: 0.75rem;
+    font-weight: 700;
+    font-size: 0.875rem;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.15s, background-color 0.15s, opacity 0.15s;
   }
+
+  .btn:active {
+    transform: scale(0.95);
+  }
+
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
   .btn-primary {
-    @apply btn bg-yellow-400 text-gray-900 hover:bg-yellow-300;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.625rem 1.25rem;
+    border-radius: 0.75rem;
+    font-weight: 700;
+    font-size: 0.875rem;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.15s, background-color 0.15s, opacity 0.15s;
+    background-color: #facc15;
+    color: #111827;
   }
+
+  .btn-primary:hover {
+    background-color: #fde047;
+  }
+
+  .btn-primary:active {
+    transform: scale(0.95);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
   .btn-secondary {
-    @apply btn bg-white/20 text-white hover:bg-white/30;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.625rem 1.25rem;
+    border-radius: 0.75rem;
+    font-weight: 700;
+    font-size: 0.875rem;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.15s, background-color 0.15s, opacity 0.15s;
+    background-color: rgb(255 255 255 / 0.2);
+    color: white;
   }
-  .btn-danger {
-    @apply btn bg-red-500 text-white hover:bg-red-400;
+
+  .btn-secondary:hover {
+    background-color: rgb(255 255 255 / 0.3);
+  }
+
+  .btn-secondary:active {
+    transform: scale(0.95);
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 }

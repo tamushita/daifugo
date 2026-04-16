@@ -9,64 +9,84 @@ interface Props {
   disabled?: boolean;
 }
 
+// Tailwind のパージ対象になり得るサイズクラスをインラインスタイルに変更
+const SIZES: Record<string, React.CSSProperties> = {
+  sm: { width: '2.25rem', height: '3.5rem', fontSize: '0.7rem' },
+  md: { width: '3.5rem',  height: '5rem',   fontSize: '0.85rem' },
+  lg: { width: '4rem',    height: '6rem',   fontSize: '1rem' },
+};
+
 function getRankLabel(card: Card): string {
   if (card.rank === 'joker') return 'JK';
-  const label = RANK_LABELS[String(card.rank)];
-  return label ?? String(card.rank);
+  return RANK_LABELS[String(card.rank)] ?? String(card.rank);
 }
 
-export default function CardComponent({ card, selected, onClick, size = 'md', faceDown, disabled }: Props) {
-  const isRed = card.suit === 'hearts' || card.suit === 'diamonds';
-  const isJoker = card.rank === 'joker';
+import React from 'react';
 
-  const sizeClasses = {
-    sm: 'w-9 h-14 text-xs',
-    md: 'w-14 h-20 text-base',
-    lg: 'w-16 h-24 text-lg',
+export default function CardComponent({
+  card,
+  selected,
+  onClick,
+  size = 'md',
+  faceDown,
+  disabled,
+}: Props) {
+  const isRed  = card.suit === 'hearts' || card.suit === 'diamonds';
+  const isJoker = card.rank === 'joker';
+  const sizeStyle = SIZES[size];
+
+  const baseStyle: React.CSSProperties = {
+    ...sizeStyle,
+    boxSizing: 'border-box',
+    flexShrink: 0,
   };
 
   if (faceDown) {
     return (
-      <div className={`card ${sizeClasses[size]} bg-blue-800 border-blue-600 flex items-center justify-center`}>
-        <div className="w-full h-full rounded-lg bg-[repeating-linear-gradient(45deg,#1e3a5f,#1e3a5f_3px,#1a3355_3px,#1a3355_6px)]" />
-      </div>
+      <div
+        style={{
+          ...baseStyle,
+          background: 'repeating-linear-gradient(45deg,#1e3a5f,#1e3a5f 3px,#1a3355 3px,#1a3355 6px)',
+          borderRadius: '0.5rem',
+          border: '2px solid #2563eb',
+        }}
+      />
     );
   }
 
   return (
     <div
       onClick={!disabled ? onClick : undefined}
+      style={baseStyle}
       className={[
         'card',
-        sizeClasses[size],
-        selected ? 'card-selected' : '',
-        isJoker ? 'bg-gradient-to-br from-purple-50 to-pink-50' : '',
-        onClick && !disabled ? 'hover:shadow-lg hover:-translate-y-1' : '',
-        disabled ? 'cursor-not-allowed opacity-50' : '',
+        selected   ? 'card-selected' : '',
+        isJoker    ? 'card-joker'    : '',
+        onClick && !disabled ? 'card-hoverable' : '',
+        disabled   ? 'card-disabled' : '',
       ]
         .filter(Boolean)
         .join(' ')}
     >
       {isJoker ? (
         <div className="flex flex-col items-center justify-center h-full text-center">
-          <span className="text-purple-600 font-bold leading-none" style={{ fontSize: '0.65em' }}>
+          <span style={{ fontSize: '0.6em', color: '#7c3aed', fontWeight: 'bold', lineHeight: 1 }}>
             JOKER
           </span>
-          <span className="text-xl">★</span>
+          <span style={{ fontSize: '1.2em' }}>★</span>
         </div>
       ) : (
-        <div className={`flex flex-col items-start justify-between h-full p-1 ${isRed ? 'card-red' : 'card-black'}`}>
-          <div className="leading-none">
-            <div className="font-bold leading-none" style={{ fontSize: '0.8em' }}>
-              {getRankLabel(card)}
-            </div>
-            <div style={{ fontSize: '0.7em' }}>{SUIT_SYMBOLS[card.suit]}</div>
+        <div
+          className="flex flex-col items-start justify-between h-full"
+          style={{ padding: '3px', color: isRed ? '#dc2626' : '#111827' }}
+        >
+          <div style={{ lineHeight: 1 }}>
+            <div style={{ fontWeight: 'bold', lineHeight: 1 }}>{getRankLabel(card)}</div>
+            <div style={{ fontSize: '0.85em' }}>{SUIT_SYMBOLS[card.suit]}</div>
           </div>
-          <div className="self-end rotate-180 leading-none">
-            <div className="font-bold leading-none" style={{ fontSize: '0.8em' }}>
-              {getRankLabel(card)}
-            </div>
-            <div style={{ fontSize: '0.7em' }}>{SUIT_SYMBOLS[card.suit]}</div>
+          <div style={{ alignSelf: 'flex-end', transform: 'rotate(180deg)', lineHeight: 1 }}>
+            <div style={{ fontWeight: 'bold', lineHeight: 1 }}>{getRankLabel(card)}</div>
+            <div style={{ fontSize: '0.85em' }}>{SUIT_SYMBOLS[card.suit]}</div>
           </div>
         </div>
       )}
