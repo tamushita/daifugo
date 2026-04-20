@@ -9,6 +9,13 @@ import {
 } from '../../shared/types';
 import { isValidPlay, applyRuleEffects, computeSuitLock } from './ruleEngine';
 
+function formatCard(card: Card): string {
+  if (card.rank === 'joker') return 'JOKER';
+  const suits: Record<string, string> = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
+  const ranks: Record<string | number, string> = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+  return `${suits[card.suit] ?? ''}${ranks[card.rank] ?? String(card.rank)}`;
+}
+
 // ─── Deck ──────────────────────────────────────────────────────────────────
 
 function createDeck(): Card[] {
@@ -97,7 +104,7 @@ export function playCards(
   state: GameState,
   playerId: string,
   cardIds: string[]
-): { state: GameState; error?: string } {
+): { state: GameState; error?: string; announces?: string[] } {
   if (state.phase !== 'playing') return { state, error: 'ゲームが進行中ではありません' };
   if (state.pendingAction) return { state, error: 'カード選択を完了してください' };
   if (state.currentTurn !== playerId) return { state, error: 'あなたのターンではありません' };
@@ -148,10 +155,44 @@ export function playCards(
     newState.isJackBack = !newState.isJackBack;
   }
 
+  // ── アナウンス生成 ────────────────────────────────────────────────────
+  const announces: string[] = [];
+  const nonJokers = cards.filter((c) => c.rank !== 'joker');
+  const effectiveRank = nonJokers.length > 0 ? (nonJokers[0].rank as NumericRank) : null;
+  const suitNames: Record<string, string> = {
+    spades: 'スペード', hearts: 'ハート', diamonds: 'ダイヤ', clubs: 'クラブ',
+  };
+
+  if (newSuitLock) {
+    announces.push(`${suitNames[newSuitLock] ?? ''}縛り！`);
+  }
+  if (effects.skipNext) {
+    const skippedId = getNextTurn(newState, playerId, false);
+    const skippedName = newState.players.find((p) => p.id === skippedId)?.name ?? '次のプレイヤー';
+    announces.push(`5飛ばし！${skippedName}がスキップされました`);
+  }
+  if (effects.clearField && effectiveRank === 8) {
+    announces.push('8切り！場が流れました');
+  }
+  if (effects.clearField && effectiveRank === 9 && cards.length === 2 && cards.every((c) => c.rank !== 'joker')) {
+    announces.push('9・9車！場が流れました');
+  }
+  if (effects.toggleJackBack) {
+    announces.push(newState.isJackBack ? 'Jバック！強弱が逆転しました' : 'Jバック解除！');
+  }
+  if (effects.revolutionTriggered) {
+    announces.push(newState.isRevolution ? '革命！強弱が逆転しました' : '革命返し！通常に戻りました');
+  }
+  if (effects.passCards > 0) {
+    const targetId = getNextTurn(newState, playerId, false);
+    const targetName = newState.players.find((p) => p.id === targetId)?.name ?? '次のプレイヤー';
+    announces.push(`7渡し！${targetName}に${effects.passCards}枚渡します`);
+  }
+
   // 上がり判定
   if (newHand.length === 0) {
     newState = handleFinished(newState, playerId);
-    if (newState.phase === 'finished') return { state: newState };
+    if (newState.phase === 'finished') return { state: newState, announces };
   }
 
   // 場流し（8切り・革命・9-9車）
@@ -167,25 +208,25 @@ export function playCards(
     } else {
       newState.currentTurn = getNextTurn(newState, playerId);
     }
-    return { state: newState };
+    return { state: newState, announces };
   }
 
   // 7渡し (場は流れないがカード選択待ち)
   if (effects.passCards > 0) {
     newState.pendingAction = { type: 'sevenPass', playerId, count: effects.passCards };
-    return { state: newState };
+    return { state: newState, announces };
   }
 
   // 10捨て
   if (effects.discardCount > 0 && newHand.length > 0) {
     const count = Math.min(effects.discardCount, newHand.length);
     newState.pendingAction = { type: 'tenDiscard', playerId, count };
-    return { state: newState };
+    return { state: newState, announces };
   }
 
   // 通常ターン進行
   newState.currentTurn = getNextTurn(newState, playerId, effects.skipNext);
-  return { state: newState };
+  return { state: newState, announces };
 }
 
 export function passPlay(
@@ -227,7 +268,7 @@ export function selectCards(
   playerId: string,
   cardIds: string[],
   action: 'pass' | 'discard'
-): { state: GameState; error?: string } {
+): { state: GameState; error?: string; announces?: string[] } {
   if (!state.pendingAction || state.pendingAction.playerId !== playerId) {
     return { state, error: '選択が必要な状態ではありません' };
   }
@@ -247,6 +288,7 @@ export function selectCards(
   if (selectedCards.length !== cardIds.length) return { state, error: '手札にないカードです' };
 
   let newState = { ...state, pendingAction: null };
+  const announces: string[] = [];
 
   if (action === 'discard') {
     newState.players = newState.players.map((p) => {
@@ -254,6 +296,9 @@ export function selectCards(
       const newHand = p.hand!.filter((c) => !idSet.has(c.id));
       return { ...p, hand: newHand, handCount: newHand.length };
     });
+    // 10捨てアナウンス: 捨てたカードを全員に公開
+    const cardNames = selectedCards.map(formatCard).join('と');
+    announces.push(`${player.name}が${cardNames}を捨てました`);
   } else {
     // pass: 次のプレイヤーに渡す
     const nextId = getNextTurn(state, playerId);
@@ -271,7 +316,7 @@ export function selectCards(
   }
 
   newState.currentTurn = getNextTurn(newState, playerId);
-  return { state: newState };
+  return { state: newState, announces: announces.length > 0 ? announces : undefined };
 }
 
 function handleFinished(state: GameState, playerId: string): GameState {

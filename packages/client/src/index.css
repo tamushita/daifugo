@@ -2,6 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes toast-show {
+  0%   { opacity: 0; transform: translateX(-50%) scale(0.85); }
+  12%  { opacity: 1; transform: translateX(-50%) scale(1); }
+  78%  { opacity: 1; transform: translateX(-50%) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) scale(0.85); }
+}
+
+.toast-animate {
+  animation: toast-show 2.8s ease-in-out forwards;
+}
+
 body {
   margin: 0;
   background-color: #1a5c2a;

@@ -3,6 +3,7 @@ import PlayerInfo from './PlayerInfo';
 import DiscardPile from './DiscardPile';
 import HandCards from './HandCards';
 import CardSelectModal from './CardSelectModal';
+import AnnouncementToast from './AnnouncementToast';
 
 interface Props {
   onLeave: () => void;
@@ -138,6 +139,9 @@ export default function GameBoard({ onLeave }: Props) {
           hand={me.hand}
         />
       )}
+
+      {/* ───── アナウンストースト ───── */}
+      <AnnouncementToast />
     </div>
   );
 }

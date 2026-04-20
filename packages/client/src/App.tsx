@@ -17,6 +17,7 @@ export default function App() {
     setError,
     setNotification,
     setSelectRequest,
+    pushToast,
     reset,
   } = useGameStore();
 
@@ -71,6 +72,10 @@ export default function App() {
       setPhase('finished');
     });
 
+    socket.on('announce', ({ messages }: { messages: string[] }) => {
+      messages.forEach((msg) => pushToast(msg));
+    });
+
     socket.on('error', ({ message }: { message: string }) => {
       setError(message);
       setTimeout(() => setError(null), 3000);
@@ -97,6 +102,7 @@ export default function App() {
       socket.off('player_left');
       socket.off('returned_to_lobby');
       socket.off('game_over');
+      socket.off('announce');
       socket.off('error');
       socket.off('disconnect');
       window.removeEventListener('beforeunload', handleBeforeUnload);

@@ -109,17 +109,17 @@ export class RoomManager {
   playCards(
     playerId: string,
     cardIds: string[]
-  ): { state?: GameState; roomId?: string; error?: string } {
+  ): { state?: GameState; roomId?: string; error?: string; announces?: string[] } {
     const roomId = this.playerRooms.get(playerId);
     if (!roomId) return { error: 'ルームに参加していません' };
     const room = this.rooms.get(roomId)!;
     if (!room.gameState) return { error: 'ゲームが開始していません' };
 
-    const { state, error } = playCards(room.gameState, playerId, cardIds);
+    const { state, error, announces } = playCards(room.gameState, playerId, cardIds);
     if (error) return { error };
     room.gameState = state;
     if (state.phase === 'finished') room.phase = 'finished';
-    return { state, roomId };
+    return { state, roomId, announces };
   }
 
   // ─── パス ─────────────────────────────────────────────────────────────────
@@ -142,17 +142,17 @@ export class RoomManager {
     playerId: string,
     cardIds: string[],
     action: 'pass' | 'discard'
-  ): { state?: GameState; roomId?: string; error?: string } {
+  ): { state?: GameState; roomId?: string; error?: string; announces?: string[] } {
     const roomId = this.playerRooms.get(playerId);
     if (!roomId) return { error: 'ルームに参加していません' };
     const room = this.rooms.get(roomId)!;
     if (!room.gameState) return { error: 'ゲームが開始していません' };
 
-    const { state, error } = selectCards(room.gameState, playerId, cardIds, action);
+    const { state, error, announces } = selectCards(room.gameState, playerId, cardIds, action);
     if (error) return { error };
     room.gameState = state;
     if (state.phase === 'finished') room.phase = 'finished';
-    return { state, roomId };
+    return { state, roomId, announces };
   }
 
   // ─── 退出（明示的退出 & disconnect 共通処理）──────────────────────────────

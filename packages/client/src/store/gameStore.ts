@@ -8,6 +8,11 @@ interface SelectRequest {
   count: number;
 }
 
+export interface ToastItem {
+  id: number;
+  text: string;
+}
+
 interface GameStore {
   phase: AppPhase;
   playerId: string | null;
@@ -18,6 +23,8 @@ interface GameStore {
   selectRequest: SelectRequest | null;
   error: string | null;
   notification: string | null;
+  toastMessages: ToastItem[];
+  _toastCounter: number;
 
   setPhase: (p: AppPhase) => void;
   setPlayerId: (id: string) => void;
@@ -29,6 +36,8 @@ interface GameStore {
   setSelectRequest: (r: SelectRequest | null) => void;
   setError: (msg: string | null) => void;
   setNotification: (msg: string | null) => void;
+  pushToast: (msg: string) => void;
+  shiftToast: () => void;
   reset: () => void;
 }
 
@@ -42,6 +51,8 @@ export const useGameStore = create<GameStore>((set) => ({
   selectRequest: null,
   error: null,
   notification: null,
+  toastMessages: [],
+  _toastCounter: 0,
 
   setPhase: (phase) => set({ phase }),
   setPlayerId: (playerId) => set({ playerId }),
@@ -61,6 +72,13 @@ export const useGameStore = create<GameStore>((set) => ({
   setSelectRequest: (selectRequest) => set({ selectRequest }),
   setError: (error) => set({ error }),
   setNotification: (notification) => set({ notification }),
+  pushToast: (msg) =>
+    set((s) => ({
+      _toastCounter: s._toastCounter + 1,
+      toastMessages: [...s.toastMessages, { id: s._toastCounter + 1, text: msg }],
+    })),
+  shiftToast: () =>
+    set((s) => ({ toastMessages: s.toastMessages.slice(1) })),
   reset: () =>
     set({
       phase: 'entry',
@@ -71,5 +89,7 @@ export const useGameStore = create<GameStore>((set) => ({
       selectRequest: null,
       error: null,
       notification: null,
+      toastMessages: [],
+      _toastCounter: 0,
     }),
 }));

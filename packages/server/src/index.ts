@@ -97,9 +97,12 @@ io.on('connection', (socket) => {
 
   // ─── play_cards ──────────────────────────────────────────────────────────
   socket.on('play_cards', ({ cardIds }: { cardIds: string[] }) => {
-    const { state, roomId, error } = roomManager.playCards(pid, cardIds);
+    const { state, roomId, error, announces } = roomManager.playCards(pid, cardIds);
     if (error) return socket.emit('error', { message: error });
     broadcastGame(state!);
+    if (announces?.length) {
+      io.to(roomId!).emit('announce', { messages: announces });
+    }
     if (state!.pendingAction) {
       const pa = state!.pendingAction;
       io.to(pa.playerId).emit('request_select', {
@@ -123,9 +126,12 @@ io.on('connection', (socket) => {
   socket.on(
     'select_cards',
     ({ cardIds, action }: { cardIds: string[]; action: 'pass' | 'discard' }) => {
-      const { state, roomId, error } = roomManager.selectCards(pid, cardIds, action);
+      const { state, roomId, error, announces } = roomManager.selectCards(pid, cardIds, action);
       if (error) return socket.emit('error', { message: error });
       broadcastGame(state!);
+      if (announces?.length) {
+        io.to(roomId!).emit('announce', { messages: announces });
+      }
       if (state!.phase === 'finished') {
         io.to(roomId!).emit('game_over', { rankings: state!.rankings });
       }
