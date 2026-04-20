@@ -83,10 +83,9 @@ export function isValidPlay(
     return { valid: false, reason: '場より強いカードを出してください' };
   }
 
-  // スート縛りのチェック
+  // スート縛りのチェック（全枚数チェック）
   if (state.currentSuit && !hasJoker(played)) {
-    const leadSuit = nonJokers[0]?.suit;
-    if (leadSuit !== state.currentSuit) {
+    if (!nonJokers.every((c) => c.suit === state.currentSuit)) {
       const suitName =
         state.currentSuit === 'spades'
           ? 'スペード'
@@ -127,8 +126,8 @@ export function applyRuleEffects(played: Card[], state: GameState): RuleEffects 
   const rank = nonJokers[0].rank as NumericRank;
   const count = played.length;
 
-  // 革命: 4枚以上同ランク（ジョーカーなし）
-  if (count >= 4 && jokerCount(played) === 0) {
+  // 革命: 4枚以上同ランク（ジョーカーを代用として含む）
+  if (count >= 4) {
     effects.revolutionTriggered = true;
     effects.clearField = true;
   }

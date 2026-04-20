@@ -123,14 +123,10 @@ export function playCards(
   const newHand = player.hand.filter((c) => !idSet.has(c.id));
 
   // ── スート縛り判定 ──────────────────────────────────────────────────────
-  // 縛りは「場が空でない状態」で「出したカードのスートが場のスートと一致」した場合にのみ発動。
-  // 空の場への先行出しでは縛りを発生させない。（バグ1・バグ3対応）
+  // 出したカードが全て同じスートの場合に縛り発動。空の場（先行出し）では発動しない。
   let newSuitLock: string | null = null;
   if (state.field.length > 0) {
-    const playedSuit = computeSuitLock(cards);
-    const fieldSuit  = computeSuitLock(state.field);
-    // 両方同スートで一致している場合のみ縛り
-    newSuitLock = (playedSuit !== null && playedSuit === fieldSuit) ? playedSuit : null;
+    newSuitLock = computeSuitLock(cards);
   }
 
   let newState: GameState = {
@@ -163,7 +159,7 @@ export function playCards(
     spades: 'スペード', hearts: 'ハート', diamonds: 'ダイヤ', clubs: 'クラブ',
   };
 
-  if (newSuitLock) {
+  if (newSuitLock && newSuitLock !== state.currentSuit) {
     announces.push(`${suitNames[newSuitLock] ?? ''}縛り！`);
   }
   if (effects.skipNext) {
@@ -202,6 +198,12 @@ export function playCards(
     newState.isJackBack = false;   // 場が流れたら Jバックをリセット（バグ4対応）
     newState.lastPlayerId = null;
     newState.passCount = 0;
+    // 10捨てと革命が同時発動した場合（例: 10を4枚出す）
+    if (effects.discardCount > 0 && newHand.length > 0) {
+      const count = Math.min(effects.discardCount, newHand.length);
+      newState.pendingAction = { type: 'tenDiscard', playerId, count };
+      return { state: newState, announces };
+    }
     // 上がっていなければ同プレイヤーが先攻
     if (newHand.length > 0) {
       newState.currentTurn = playerId;
