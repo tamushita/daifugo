@@ -15,6 +15,7 @@ export interface Player {
   hand?: Card[];
   isConnected: boolean;
   finalRank?: number; // 1=大富豪, etc.
+  forbiddenWin?: boolean; // 禁止上がりで最下位になったか
 }
 
 export interface RuleConfig {
@@ -29,6 +30,8 @@ export interface RuleConfig {
   nineNineCar: boolean;
   jackBack: boolean;
   tenDiscard: boolean;
+  forbiddenWin: boolean;        // 禁止上がり
+  spade3ClearsOnJoker: boolean; // スペ3でジョーカー場流し
 }
 
 export const DEFAULT_RULES: RuleConfig = {
@@ -41,6 +44,8 @@ export const DEFAULT_RULES: RuleConfig = {
   nineNineCar: false,
   jackBack: false,
   tenDiscard: false,
+  forbiddenWin: false,
+  spade3ClearsOnJoker: false,
 };
 
 export interface PendingAction {

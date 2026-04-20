@@ -19,6 +19,8 @@ const OPTIONAL_RULES: { key: keyof RuleConfig; label: string; desc: string }[] =
   { key: 'nineNineCar', label: '9・9車', desc: '9を2枚出すと場が流れる' },
   { key: 'jackBack', label: 'Jバック', desc: 'Jを出すと強弱逆転（革命と独立）' },
   { key: 'tenDiscard', label: '10捨て', desc: '10の枚数分、手札を捨てられる' },
+  { key: 'forbiddenWin', label: '禁止上がり', desc: '7・8・10・2・ジョーカー・9-9車・革命中の3で上がると最下位' },
+  { key: 'spade3ClearsOnJoker', label: 'スペ3返し', desc: 'ジョーカーに対しスペード3を出すと場が流れる' },
 ];
 
 function Toggle({ on, disabled, onChange }: { on: boolean; disabled?: boolean; onChange?: () => void }) {

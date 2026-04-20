@@ -7,13 +7,26 @@ import {
   Suit,
   NumericRank,
 } from '../../shared/types';
-import { isValidPlay, applyRuleEffects, computeSuitLock } from './ruleEngine';
+import { isValidPlay, applyRuleEffects, computeSuitLock, RuleEffects } from './ruleEngine';
 
 function formatCard(card: Card): string {
   if (card.rank === 'joker') return 'JOKER';
   const suits: Record<string, string> = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
   const ranks: Record<string | number, string> = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
   return `${suits[card.suit] ?? ''}${ranks[card.rank] ?? String(card.rank)}`;
+}
+
+// 禁止上がり判定（state は出す前の状態）
+function checkForbiddenWin(cards: Card[], state: GameState, effects: RuleEffects): boolean {
+  const nonJokers = cards.filter((c) => c.rank !== 'joker');
+  const hasJokerCard = cards.some((c) => c.rank === 'joker');
+  const effectiveRank = nonJokers.length > 0 ? (nonJokers[0].rank as NumericRank) : null;
+
+  if (hasJokerCard) return true;
+  if (effectiveRank === 7 || effectiveRank === 8 || effectiveRank === 10 || effectiveRank === 2) return true;
+  if (state.rules.nineNineCar && effectiveRank === 9 && cards.length === 2 && !hasJokerCard) return true;
+  if (effectiveRank === 3 && state.isRevolution) return true; // 革命中の3
+  return false;
 }
 
 // ─── Deck ──────────────────────────────────────────────────────────────────
@@ -79,8 +92,9 @@ export function createInitialGameState(
     isConnected: true,
   }));
 
-  // スペードの3を持つプレイヤーが先攻
+  // ダイヤの3を持つプレイヤーが先攻（いなければスペードの3、どちらもいなければ最初のプレイヤー）
   const starter =
+    players.find((p) => p.hand!.some((c) => c.suit === 'diamonds' && c.rank === 3)) ||
     players.find((p) => p.hand!.some((c) => c.suit === 'spades' && c.rank === 3)) ||
     players[0];
 
@@ -151,6 +165,15 @@ export function playCards(
     newState.isJackBack = !newState.isJackBack;
   }
 
+  // ── スペ3でジョーカー場流し判定 ──────────────────────────────────────
+  const spade3OnJoker =
+    state.rules.spade3ClearsOnJoker &&
+    state.field.length === 1 &&
+    state.field[0].rank === 'joker' &&
+    cards.length === 1 &&
+    cards[0].rank === 3 &&
+    cards[0].suit === 'spades';
+
   // ── アナウンス生成 ────────────────────────────────────────────────────
   const announces: string[] = [];
   const nonJokers = cards.filter((c) => c.rank !== 'joker');
@@ -159,6 +182,9 @@ export function playCards(
     spades: 'スペード', hearts: 'ハート', diamonds: 'ダイヤ', clubs: 'クラブ',
   };
 
+  if (spade3OnJoker) {
+    announces.push('スペ3！ジョーカーを流しました');
+  }
   if (newSuitLock && newSuitLock !== state.currentSuit) {
     announces.push(`${suitNames[newSuitLock] ?? ''}縛り！`);
   }
@@ -187,12 +213,16 @@ export function playCards(
 
   // 上がり判定
   if (newHand.length === 0) {
-    newState = handleFinished(newState, playerId);
+    const isForb = state.rules.forbiddenWin && checkForbiddenWin(cards, state, effects);
+    if (isForb) {
+      announces.push(`禁止上がり！${player.name}は最下位になりました`);
+    }
+    newState = handleFinished(newState, playerId, isForb);
     if (newState.phase === 'finished') return { state: newState, announces };
   }
 
-  // 場流し（8切り・革命・9-9車）
-  if (effects.clearField) {
+  // 場流し（8切り・革命・9-9車・スペ3でジョーカー）
+  if (effects.clearField || spade3OnJoker) {
     newState.field = [];
     newState.currentSuit = null;
     newState.isJackBack = false;   // 場が流れたら Jバックをリセット（バグ4対応）
@@ -321,23 +351,29 @@ export function selectCards(
   return { state: newState, announces: announces.length > 0 ? announces : undefined };
 }
 
-function handleFinished(state: GameState, playerId: string): GameState {
+function handleFinished(state: GameState, playerId: string, isForbiddenWin = false): GameState {
   const player = state.players.find((p) => p.id === playerId)!;
   const newRankings = [
     ...state.rankings,
-    { ...player, finalRank: state.rankings.length + 1 },
+    { ...player, finalRank: state.rankings.length + 1, ...(isForbiddenWin && { forbiddenWin: true }) },
   ];
   let newState = { ...state, rankings: newRankings };
 
   const stillActive = getActivePlayers(newState);
   if (stillActive.length <= 1) {
-    // 残り1人以下 → 終了
     if (stillActive.length === 1) {
       newState.rankings = [
         ...newState.rankings,
         { ...stillActive[0], finalRank: newState.rankings.length + 1 },
       ];
     }
+    // 禁止上がり者を最下位に並べ替え
+    const normal = newState.rankings.filter((p) => !p.forbiddenWin);
+    const forbidden = newState.rankings.filter((p) => p.forbiddenWin);
+    newState.rankings = [
+      ...normal.map((p, i) => ({ ...p, finalRank: i + 1 })),
+      ...forbidden.map((p, i) => ({ ...p, finalRank: normal.length + i + 1 })),
+    ];
     newState.phase = 'finished';
   }
   return newState;
